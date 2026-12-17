@@ -31,6 +31,8 @@ For manual installations, apply [the reusable invitation migration](supabase/mig
 
 Finally, apply [organizer recipient lookup](supabase/migrations/20261217020000_organizer_recipient.sql). After a draw, the event owner can select **Show recipient** on one participant card at a time, even before publication. This leaves guest access and reveal counts unchanged.
 
+Apply [the organizer wishlist migration](supabase/migrations/20261217030000_organizer_wishlist.sql) after the recipient migration. Show wishlist displays the selected participant’s saved preferences. Opening either panel closes the other.
+
 ### CLI migration alternative
 
 With the Supabase CLI installed, run the following from the repository root. Replace PROJECT_REF with the project identifier. Initialize only if supabase/config.toml does not already exist.

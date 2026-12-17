@@ -71,3 +71,6 @@ export async function organizerRecipient(pid: string) {
   if (!name) throw Error("No current assignment. Refresh the event.");
   return name;
 }
+
+export const organizerWishlist = (pid: string) =>
+  call<Record<string, string | null> | null>("organizer_wishlist", { pid });

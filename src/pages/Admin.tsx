@@ -1,3 +1,6 @@
+import { Gift, Heart, ChevronDown, ExternalLink } from "lucide-react";
+import { labels } from "../wishlist";
+import { organizerWishlist } from "../services/api";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Papa from "papaparse";
@@ -150,7 +153,11 @@ function People({
   links: Invite[];
 }) {
   const [edit, set] = useState<Person>(),
-    [shown, show] = useState<{ id: string; name: string }>(),
+    [shown, show] = useState<{
+      id: string;
+      name?: string;
+      wish?: Record<string, string | null>;
+    }>(),
     [csv, paste] = useState(""),
     { notice, run, busy } = useAction();
   return (
@@ -246,6 +253,10 @@ function People({
             Number(links.some((l) => l.id === a.id)),
         )
         .map((p) => {
+          const current = shown?.id === p.id ? shown : undefined;
+          const details = Object.entries(labels).filter(([key]) =>
+            current?.wish?.[key]?.trim(),
+          );
           return (
             <article key={p.id} className="panel row">
               <div>
@@ -256,18 +267,15 @@ function People({
                   {p.submitted ? "Wishlist saved" : "No wishlist"} ·{" "}
                   {p.revealed ? "Revealed" : "Unrevealed"}
                 </p>
-                {!draft && (
-                  <div className="actions mt-2">
-                    {shown?.id === p.id && (
-                      <strong aria-live="polite">Gives to {shown.name}</strong>
-                    )}
+                <div className="peek-controls">
+                  {!draft && (
                     <button
                       type="button"
-                      className="plain underline"
-                      aria-expanded={shown?.id === p.id}
+                      className="peek-match"
                       disabled={busy}
+                      aria-expanded={!!current?.name}
                       onClick={() => {
-                        if (shown?.id === p.id) {
+                        if (current?.name) {
                           show(undefined);
                           return;
                         }
@@ -280,10 +288,37 @@ function People({
                         );
                       }}
                     >
-                      {shown?.id === p.id ? "Hide recipient" : "Show recipient"}
+                      <Gift size={17} />
+                      {current?.name ? "Hide recipient" : "Show recipient"}
+                      <ChevronDown size={15} />
                     </button>
-                  </div>
-                )}
+                  )}
+                  {p.submitted && (
+                    <button
+                      type="button"
+                      className="peek-wish"
+                      disabled={busy}
+                      aria-expanded={!!current?.wish}
+                      onClick={() => {
+                        if (current?.wish) {
+                          show(undefined);
+                          return;
+                        }
+                        show(undefined);
+                        run(async () =>
+                          show({
+                            id: p.id,
+                            wish: (await organizerWishlist(p.id)) ?? {},
+                          }),
+                        );
+                      }}
+                    >
+                      <Heart size={17} />
+                      {current?.wish ? "Hide wishlist" : "Show wishlist"}
+                      <ChevronDown size={15} />
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="actions">
                 {p.active && (
@@ -357,6 +392,63 @@ function People({
                   </>
                 )}
               </div>
+
+              {current?.name && (
+                <div className="peek-content match-content" role="status">
+                  <Gift size={26} />
+                  <div>
+                    <small>{p.name} gives to</small>
+                    <h3>{current.name}</h3>
+                  </div>
+                </div>
+              )}
+              {current?.wish && (
+                <section
+                  className="peek-content wish-content"
+                  aria-label={p.name + "’s wishlist"}
+                >
+                  <h3>
+                    <Heart size={21} />
+                    {p.name}’s wishlist
+                  </h3>
+                  {details.length === 0 ? (
+                    <p>No preferences added yet.</p>
+                  ) : (
+                    <dl>
+                      {details.map(([key, label]) => {
+                        const value = current.wish?.[key] || "";
+                        return (
+                          <div key={key}>
+                            <dt>{label}</dt>
+                            <dd>
+                              {key === "wishlist_urls"
+                                ? value
+                                    .trim()
+                                    .split(/\s+/)
+                                    .map((url, i) =>
+                                      /^https?:\/\//i.test(url) ? (
+                                        <a
+                                          href={url}
+                                          key={i}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
+                                          {url}
+                                          <ExternalLink size={14} />
+                                        </a>
+                                      ) : (
+                                        <span key={i}>{url}</span>
+                                      ),
+                                    )
+                                : value}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  )}
+                </section>
+              )}
             </article>
           );
         })}

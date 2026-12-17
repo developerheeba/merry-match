@@ -5,15 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { visit, fields, date } from "../services/api";
 import type { Visit } from "../types";
 import { Loading, useAction } from "../components/UI";
-const labels = {
-  preferred_gifts: "Preferred gifts",
-  hobbies: "Hobbies and interests",
-  favourite_colours: "Favourite colours",
-  favourite_snacks: "Chocolates and snacks",
-  disliked_items: "Things to avoid",
-  wishlist_urls: "Wishlist URLs (one per line)",
-  additional_notes: "Additional notes",
-};
+import { labels } from "../wishlist";
 export function Guest() {
   const { page } = useParams(),
     [data, set] = useState<Visit>(),
@@ -107,6 +99,10 @@ export function Guest() {
           }}
         >
           <h2>My wishlist</h2>
+          <p>
+            Your organizer and assigned Santa can see your saved preferences.
+            Enter one wishlist URL per line.
+          </p>
           <p>
             {closed
               ? "Submissions closed"

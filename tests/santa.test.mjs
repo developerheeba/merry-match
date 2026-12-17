@@ -22,6 +22,12 @@ await db.exec(
     "utf8",
   ),
 );
+await db.exec(
+  readFileSync(
+    "supabase/migrations/20261217030000_organizer_wishlist.sql",
+    "utf8",
+  ),
+);
 const q = async (sql, ...args) => (await db.query(sql, args)).rows[0]?.v;
 const admin = (op, id = null, d = {}) =>
   q("select public.organize($1,$2,$3) v", op, id, JSON.stringify(d));
@@ -116,6 +122,36 @@ test("stable organizer copy preserves original links, reveals and sessions", asy
   await admin("revoke", id, { pid: a.id });
   assert(!(await exchange(fresh)));
   await assert.rejects(copy(), /unavailable/);
+});
+test("organizer sees only the selected person's wishlist without revealing the draw", async () => {
+  const {
+    id,
+    people: [a, b],
+  } = await setup(4);
+  const get = (pid) => q("select public.organizer_wishlist($1) v", pid);
+  const session = (await visit("exchange", a.key)).session;
+  await visit("save", session, {
+    preferred_gifts: "Tea",
+    wishlist_urls: "https://example.org",
+  });
+  await admin("draw", id);
+  await admin("publish", id);
+  await db.exec("set role authenticated");
+  const w = await get(a.id);
+  assert.equal(w.preferred_gifts, "Tea");
+  assert.equal(w.wishlist_urls, "https://example.org");
+  assert.equal(Object.keys(w).length, 7);
+  assert.equal(await get(b.id), null);
+  await db.exec("set test.uid='00000000-0000-0000-0000-000000000002'");
+  assert.equal(await get(a.id), null);
+  await db.exec(
+    "reset role;set test.uid='00000000-0000-0000-0000-000000000001';set role anon",
+  );
+  await assert.rejects(get(a.id), /permission/);
+  await db.exec("reset role");
+  assert((await admin("get", id)).people.every((p) => !p.revealed));
+  await admin("archive", id);
+  assert.equal(await get(a.id), null);
 });
 test("only the owner can inspect a recipient without recording a guest reveal", async () => {
   const {
