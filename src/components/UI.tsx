@@ -1,16 +1,29 @@
 import { useState, useEffect } from "react";
 import { Gift, LogOut } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useMatch, useNavigate } from "react-router-dom";
 import { client, message } from "../services/api";
 export function Header({ admin = false }: { admin?: boolean }) {
   const nav = useNavigate();
+  const participant = useMatch("/join/*");
+  const brand = (
+    <>
+      <i>
+        <Gift />
+      </i>
+      Merry Match
+    </>
+  );
+  if (participant) {
+    return (
+      <header className="justify-center">
+        <span className="brand">{brand}</span>
+      </header>
+    );
+  }
   return (
     <header>
       <Link className="brand" to="/">
-        <i>
-          <Gift />
-        </i>
-        Merry Match
+        {brand}
       </Link>
       <nav>
         {admin ? (
