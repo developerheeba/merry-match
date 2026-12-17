@@ -13,6 +13,9 @@ await db.exec(
 await db.exec(
   readFileSync("supabase/migrations/20261217000000_redraw.sql", "utf8"),
 );
+await db.exec(
+  readFileSync("supabase/migrations/20261217010000_copy_invites.sql", "utf8"),
+);
 const q = async (sql, ...args) => (await db.query(sql, args)).rows[0]?.v;
 const admin = (op, id = null, d = {}) =>
   q("select public.organize($1,$2,$3) v", op, id, JSON.stringify(d));
@@ -74,6 +77,39 @@ test("impossible redraw keeps the old draw and links intact", async () => {
   await assert.rejects(redraw(id, before.event.updated_at), /No valid draw/);
   assert.deepEqual(await admin("get", id), before);
   assert((await visit("exchange", people[0].key)).session);
+});
+test("stable organizer copy preserves original links, reveals and sessions", async () => {
+  const {
+    id,
+    people: [a],
+  } = await setup(4);
+  await admin("draw", id);
+  await admin("publish", id);
+  const copy = () => q("select public.copy_invite($1) v", a.id);
+  const exchange = async (key) => (await visit("exchange", key)).session;
+  const old = await exchange(a.key);
+  const receiver = (await visit("reveal", old)).receiver;
+  const token = await copy();
+  assert.equal(await copy(), token);
+  const alias = await exchange(token);
+  for (const session of [alias, old, await exchange(a.key)])
+    assert.equal((await visit("read", session)).receiver, receiver);
+  await db.exec("set test.uid='00000000-0000-0000-0000-000000000002'");
+  await assert.rejects(copy(), /unavailable/);
+  await db.exec(
+    "set test.uid='00000000-0000-0000-0000-000000000001';set role anon",
+  );
+  await assert.rejects(copy(), /permission/);
+  await db.exec("reset role");
+  await admin("issue", id, { pid: a.id });
+  assert(!(await exchange(token)));
+  assert(!(await exchange(a.key)));
+  assert((await visit("read", alias)).error);
+  const fresh = await copy();
+  assert.equal((await visit("read", await exchange(fresh))).receiver, receiver);
+  await admin("revoke", id, { pid: a.id });
+  assert(!(await exchange(fresh)));
+  await assert.rejects(copy(), /unavailable/);
 });
 for (const n of [1, 2, 3, 8, 11, 20])
   test("matching " + n, async () => {

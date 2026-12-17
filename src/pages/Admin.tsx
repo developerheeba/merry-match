@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Papa from "papaparse";
 import { Copy, Plus, CalendarDays } from "lucide-react";
-import { redrawAll } from "../services/api";
+import { copyInvite, redrawAll } from "../services/api";
 import { Input, Loading, useAction } from "../components/UI";
 import { date, fields, organize, invite } from "../services/api";
 import type { EventInfo, Detail, Invite, Person } from "../types";
@@ -233,8 +233,9 @@ function People({
         </div>
       )}
       <p>
-        Copy each new link before leaving or refreshing this event. Replacing a
-        link signs that participant out.
+        Copy links anytime, even after refreshing. Copying keeps all existing
+        links and matches unchanged. Replacing a link signs that participant
+        out.
       </p>
       {!people.length && <p>No participants yet.</p>}
       {[...people]
@@ -244,7 +245,6 @@ function People({
             Number(links.some((l) => l.id === a.id)),
         )
         .map((p) => {
-          const key = links.find((l) => l.id === p.id)?.key;
           return (
             <article key={p.id} className="panel row">
               <div>
@@ -257,13 +257,21 @@ function People({
                 </p>
               </div>
               <div className="actions">
-                {key && (
+                {p.active && (
                   <button
                     onClick={() =>
-                      run(
-                        () => navigator.clipboard.writeText(invite(key)),
-                        "Private link copied",
-                      )
+                      run(async () => {
+                        const url = invite(await copyInvite(p.id));
+                        try {
+                          await navigator.clipboard.writeText(url);
+                        } catch {
+                          window.prompt(
+                            "Copy this private invitation link",
+                            url,
+                          );
+                          return;
+                        }
+                      }, "Private link ready")
                     }
                   >
                     <Copy size={15} />
@@ -449,7 +457,7 @@ export function Dashboard() {
                           );
                           save(fresh);
                           await load();
-                        }, "Draw replaced. Copy and send each new link below.");
+                        }, "Draw replaced. Send everyone their new links.");
                       }}
                     >
                       Redraw &amp; replace all links

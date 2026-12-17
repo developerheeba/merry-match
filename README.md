@@ -25,7 +25,9 @@ Open http://localhost:5173/ and register. Open confirmation and password recover
 
 For manual SQL installation, also run [the redraw migration](supabase/migrations/20261217000000_redraw.sql) after the initial schema. For an existing installation with the original schema, run only the redraw migration.
 
-On Participants, choose **Redraw & replace all links** after generating or publishing a draw. Type REDRAW to invalidate every invitation and guest session, including previously revealed matches. The new draw keeps its publication status. Every participant gets a different receiver and a fresh invitation, including anyone whose link had been revoked. Copy each new link before leaving the event and send it privately. If any person cannot switch receivers under the current rules, the entire operation rolls back.
+On Participants, choose **Redraw & replace all links** after generating or publishing a draw. Type REDRAW to invalidate every invitation and guest session, including previously revealed matches. The new draw keeps its publication status. Every participant gets a different receiver and a fresh invitation, including anyone whose link had been revoked. Copy each new link and send it privately. If any person cannot switch receivers under the current rules, the entire operation rolls back.
+
+For manual installations, apply [the reusable invitation migration](supabase/migrations/20261217010000_copy_invites.sql) last. A private server secret derives a stable alternative invitation for each active participant. The original stays valid. Only the event owner may request a copy, one participant at a time. Both hashes rotate together.
 
 ### CLI migration alternative
 
@@ -42,7 +44,7 @@ Review the target project and migration list first. Keep subsequent changes in n
 
 - Create an event, choose dates (UTC), currency and budget. INR is the default. Reciprocal blocking needs at least three people. Up to 150 people per event are supported by the application.
 - Add participants individually, paste one name per line, or upload UTF-8 CSV with optional name,email header. Quote names containing commas. Distinguish people with the same name using unique display names. Email is optional and does not send an invitation.
-- Copy new links before issuing another batch or leaving the event. Send them individually in a trusted channel. A lost link must be replaced. Replacing or revoking it terminates existing guest sessions. Registered means the private link has been exchanged at least once.
+- Use Copy link whenever needed, including after refreshing. Send them individually in a trusted channel. Replace a compromised link to invalidate every version. Replacing or revoking it terminates existing guest sessions. Registered means the private link has been exchanged at least once.
 - In Restrictions, block one direction or both. A mutual block creates two rows which can be removed separately. Draw, regenerate if needed, then publish. Participants can reveal from midnight UTC on the reveal day. Wishlist submissions remain open through the deadline day. Completion closes submissions and keeps reveals available. Archiving suspends guest access until restored.
 - To edit a locked event, reset the draw first. A published or completed reset requires typing RESET. It deletes the draw and reveal timestamps and keeps wishlists and invitations. Notify everyone who may already have seen a name. The server cannot erase memories, screenshots or content already displayed on another device.
 - To demo, create a test login in a disposable project, substitute its email in [demo/seed.sql](demo/seed.sql) and run it manually. Open Snowdrop Studio and issue links for the ten fictional guests. The demo is excluded from migration and deployment.

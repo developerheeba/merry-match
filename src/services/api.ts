@@ -64,3 +64,5 @@ export const date = (s: string) =>
   new Date(s + "T00:00:00").toLocaleDateString("en-GB", {
     dateStyle: "medium",
   });
+
+export const copyInvite = (pid: string) => call<string>("copy_invite", { pid });
