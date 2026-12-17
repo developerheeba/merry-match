@@ -1,4 +1,4 @@
-name: Deploy Merry Match
+name: Deploy GIPL Merry Match
 on:
   push:
     branches: [main]

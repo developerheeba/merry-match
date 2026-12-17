@@ -641,3 +641,20 @@ article button {
   display: inline;
   margin-left: 5px;
 }
+
+@media (max-width: 540px) {
+  header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  header .brand {
+    font-size: 17px;
+  }
+  header .outlineBtn {
+    padding: 8px;
+  }
+  header .brand i {
+    width: 28px;
+    height: 28px;
+  }
+}

@@ -1,3 +1,4 @@
+import { budgetLabel } from "../budget";
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import confetti from "canvas-confetti";
@@ -81,7 +82,7 @@ export function Guest() {
       <h1>{e.name}</h1>
       <p>{e.description}</p>
       <strong>
-        {date(e.celebration_date)} · Budget {e.currency} {e.gift_budget}
+        {date(e.celebration_date)} · Budget {budgetLabel(e)}
       </strong>
       <nav className="tabs justify-center">
         <Link to="/join">Hi, {data.name}</Link>

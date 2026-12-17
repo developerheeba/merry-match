@@ -1,3 +1,4 @@
+import { budgetLabel } from "../budget";
 import { Gift, Heart, ChevronDown, ExternalLink } from "lucide-react";
 import { labels } from "../wishlist";
 import { organizerWishlist } from "../services/api";
@@ -36,13 +37,46 @@ export function Events() {
             <h2>{e.name}</h2>
             <span className="flex gap-2">
               <CalendarDays />
-              {date(e.celebration_date)} · {e.currency} {e.gift_budget}
+              {date(e.celebration_date)} · {budgetLabel(e)}
             </span>
           </Link>
         ))}
       </div>
       {notice}
     </div>
+  );
+}
+function BudgetFields({ event }: { event?: EventInfo }) {
+  const [min, setMin] = useState(
+    String(event?.gift_budget_min ?? event?.gift_budget ?? 500),
+  );
+  return (
+    <fieldset className="sm:col-span-2 grid gap-3 sm:grid-cols-3">
+      <legend className="font-bold mb-2">Gift budget per person</legend>
+      <Input
+        name="gift_budget_min"
+        label="Minimum"
+        type="number"
+        min="0"
+        step=".01"
+        value={min}
+        onChange={(ev) => setMin(ev.target.value)}
+      />
+      <Input
+        name="gift_budget"
+        label="Maximum"
+        type="number"
+        min={min || "0"}
+        step=".01"
+        defaultValue={event?.gift_budget ?? 1000}
+      />
+      <Input
+        name="currency"
+        label="Currency code"
+        pattern="[A-Z]{3}"
+        defaultValue={event?.currency ?? "INR"}
+      />
+    </fieldset>
   );
 }
 export function Editor({
@@ -87,20 +121,7 @@ export function Editor({
         />
       </label>
       <div className="grid sm:grid-cols-2 gap-4">
-        <Input
-          name="gift_budget"
-          label="Gift budget"
-          type="number"
-          min="0"
-          step=".01"
-          defaultValue={event?.gift_budget ?? 500}
-        />
-        <Input
-          name="currency"
-          label="Currency code"
-          pattern="[A-Z]{3}"
-          defaultValue={event?.currency ?? "INR"}
-        />
+        <BudgetFields event={event} />
         <Input
           name="celebration_date"
           type="date"
@@ -534,7 +555,7 @@ export function Dashboard() {
       </small>
       <h1>{e.name}</h1>
       <p>
-        {date(e.celebration_date)} · {e.currency} {e.gift_budget} per gift
+        {date(e.celebration_date)} · {budgetLabel(e)} per gift
       </p>
       <nav className="tabs">
         {["Overview", "Participants", "Restrictions", "Draw", "Settings"].map(
@@ -579,7 +600,8 @@ export function Dashboard() {
             )}
             {!draft && tab !== "Overview" && (
               <p>
-                Reset the draw to change the guest list, rules or event details.
+                You can edit the budget in Settings. Changing participants or
+                pairing rules requires resetting the draw.
               </p>
             )}
             {tab === "Participants" && (
@@ -732,7 +754,25 @@ export function Dashboard() {
             )}
             {tab === "Settings" && (
               <>
-                {draft && <Editor event={e} onSave={load} />}
+                {draft ? (
+                  <Editor event={e} onSave={load} />
+                ) : (
+                  <form
+                    className="panel stack"
+                    key={e.updated_at}
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      act("budget", fields(ev.currentTarget));
+                    }}
+                  >
+                    <BudgetFields event={e} />
+                    <p>
+                      Saving updates the range for everyone and keeps the
+                      current draw.
+                    </p>
+                    <button>Save budget</button>
+                  </form>
+                )}
                 <button
                   onClick={() =>
                     act(

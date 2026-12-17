@@ -10,7 +10,7 @@ export function Header({ admin = false }: { admin?: boolean }) {
       <i>
         <Gift />
       </i>
-      Merry Match
+      GIPL Merry Match
     </>
   );
   if (participant) {

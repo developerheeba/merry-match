@@ -4,6 +4,7 @@ export type EventInfo = {
   name: string;
   description: string;
   celebration_date: string;
+  gift_budget_min: number;
   gift_budget: number;
   currency: string;
   wishlist_deadline: string;

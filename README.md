@@ -1,4 +1,4 @@
-# Merry Match
+# GIPL Merry Match
 
 Organize multiple Secret Santa exchanges with private invitations, optional wishlists and a timed, animated reveal. The static React site uses Vite, TypeScript, React Router, Tailwind, Framer Motion, Lucide and bundled fonts. Only organizers sign in. Supabase Auth and PostgreSQL provide all server-side functionality.
 
@@ -32,6 +32,8 @@ For manual installations, apply [the reusable invitation migration](supabase/mig
 Finally, apply [organizer recipient lookup](supabase/migrations/20261217020000_organizer_recipient.sql). After a draw, the event owner can select **Show recipient** on one participant card at a time, even before publication. This leaves guest access and reveal counts unchanged.
 
 Apply [the organizer wishlist migration](supabase/migrations/20261217030000_organizer_wishlist.sql) after the recipient migration. Show wishlist displays the selected participant’s saved preferences. Opening either panel closes the other.
+
+Apply [the budget range migration](supabase/migrations/20261217040000_budget_range.sql) last. Existing fixed budgets keep their amount as both bounds. Edit the minimum and maximum in Settings without resetting assignments.
 
 ### CLI migration alternative
 
@@ -80,5 +82,5 @@ Before inviting real guests, test registration and recovery, two different organ
 
 1. Push the source including package-lock.json and .github/workflows/pages.yml to the main branch. Leave .env.local untracked.
 2. In Settings → Pages, choose GitHub Actions as the source. Under Settings → Secrets and variables → Actions, create repository variable VITE_SUPABASE_URL and repository secret VITE_SUPABASE_PUBLISHABLE_KEY. The publishable key is visible in the browser bundle by design.
-3. Run Deploy Merry Match from Actions or push to main. The job installs pinned dependencies, lints, tests, builds and deploys dist using GitHub's deployment token. Database migrations are separate. Apply them before deploying dependent frontend changes.
+3. Run Deploy GIPL Merry Match from Actions or push to main. The job installs pinned dependencies, lints, tests, builds and deploys dist using GitHub's deployment token. Database migrations are separate. Apply them before deploying dependent frontend changes.
 4. Confirm the Pages root and recovery redirect in Supabase, then visit https://OWNER.github.io/REPO/. Relative assets and HashRouter support repository subpaths without rewrite rules. Redeploy after changing build variables. Generate real invites from the production URL.

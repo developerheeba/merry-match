@@ -28,6 +28,9 @@ await db.exec(
     "utf8",
   ),
 );
+await db.exec(
+  readFileSync("supabase/migrations/20261217040000_budget_range.sql", "utf8"),
+);
 const q = async (sql, ...args) => (await db.query(sql, args)).rows[0]?.v;
 const admin = (op, id = null, d = {}) =>
   q("select public.organize($1,$2,$3) v", op, id, JSON.stringify(d));
@@ -47,6 +50,35 @@ async function setup(n, prevent = false, date = "2000-01-01") {
   });
   return { id, people };
 }
+test("budget ranges persist through creation, edits and publication without changing the draw", async () => {
+  const {
+    id,
+    people: [a],
+  } = await setup(3);
+  const e = (await admin("get", id)).event;
+  assert.equal(e.gift_budget_min, 100);
+  const range = { gift_budget_min: 350, gift_budget: 700, currency: "INR" };
+  const draft = { ...e, ...range, prevent: false };
+  const second = await admin("create", null, draft);
+  assert.equal((await admin("get", second)).event.gift_budget_min, 350);
+  await admin("edit", id, draft);
+  assert.equal((await admin("get", id)).event.gift_budget, 700);
+  await admin("draw", id);
+  await admin("publish", id);
+  const session = (await visit("exchange", a.key)).session;
+  const receiver = (await visit("reveal", session)).receiver;
+  for (const min of [-1, 701])
+    await assert.rejects(
+      admin("budget", id, { ...range, gift_budget_min: min }),
+      /valid_budget_range/,
+    );
+  await admin("budget", id, { ...range, gift_budget_min: 400 });
+  const updated = await visit("read", session);
+  assert.equal(updated.event.gift_budget_min, 400);
+  assert.equal(updated.event.gift_budget, 700);
+  assert.equal(updated.receiver, receiver);
+  assert.equal(updated.event.status, "Published");
+});
 const redraw = (id, version, confirmation = "REDRAW") =>
   q("select public.redraw_all($1,$2,$3) v", id, version, confirmation);
 test("full redraw rotates all matches and credentials while retaining preferences", async () => {
