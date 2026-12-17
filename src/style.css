@@ -1,4 +1,144 @@
 @import "tailwindcss";
+.directory {
+  border: 1px solid #e5decb;
+  border-radius: 16px;
+  background: #fffefa;
+  min-width: 0;
+}
+.searchbar,
+.searchbox,
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.searchbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f5f6ed;
+  padding: 11px 16px;
+  border-radius: 16px 16px 0 0;
+  justify-content: space-between;
+  box-shadow: 0 1px #dce5dc;
+}
+.searchbar span {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.searchbox {
+  background: white;
+  border: 1px solid #c2d3cb;
+  border-radius: 10px;
+  width: min(420px, 100%);
+  min-width: 0;
+  padding: 0 10px;
+  gap: 7px;
+}
+.searchbox:focus-within {
+  outline: 2px solid #14624b;
+}
+.searchbox svg {
+  flex-shrink: 0;
+}
+.directory .searchbox input {
+  border: 0;
+  padding: 8px 0;
+  margin: 0;
+  min-width: 0;
+  outline: none;
+  font-size: 15px;
+}
+.searchbox input::-webkit-search-cancel-button {
+  display: none;
+}
+.searchbox button {
+  padding: 5px;
+  background: #edf3ef;
+  color: #104d40;
+}
+.person-row {
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  gap: 8px 16px;
+}
+.person-row + .person-row {
+  border-top: 1px solid #ece8dd;
+}
+.person-row:hover {
+  background: #fbfbf4;
+}
+.person-info {
+  flex: 1 1 275px;
+  min-width: 0;
+}
+.person-info h3 {
+  display: inline;
+  font-size: 18px;
+  margin-right: 9px;
+  letter-spacing: -0.02em;
+}
+.person-info span,
+.person-info p {
+  font-size: 13px;
+  color: #50665d;
+  line-height: 1.45;
+}
+.person-row .peek-controls,
+.person-row .person-actions {
+  gap: 6px;
+  margin: 0;
+}
+.person-row .peek-controls:empty {
+  display: none;
+}
+.person-row .peek-controls button,
+.person-row .person-actions button {
+  font-size: 13px;
+  gap: 5px;
+  padding: 7px 10px;
+  min-height: 33px;
+}
+.person-row .person-actions button:not(:first-child) {
+  background: transparent;
+  color: #315749;
+  padding-inline: 6px;
+}
+.person-row .person-actions button:not(:first-child):hover {
+  text-decoration: underline;
+}
+.person-row .peek-content {
+  flex-basis: 100%;
+}
+.redraw-options {
+  font-weight: 750;
+  font-size: 14px;
+  color: #9a3032;
+}
+.redraw-options p {
+  margin: 8px 0;
+  font-weight: 500;
+}
+@media (max-width: 920px) {
+  .person-info {
+    flex-basis: 100%;
+  }
+  .person-row {
+    justify-content: space-between;
+  }
+  .searchbar,
+  .person-row {
+    padding: 10px 12px;
+  }
+  .directory .searchbox input {
+    font-size: 16px;
+  }
+  .person-row .person-actions button,
+  .person-row .peek-controls button {
+    min-height: 36px;
+  }
+}
 :root {
   font-family: "Nunito Sans Variable", sans-serif;
   color: #123f35;

@@ -4,11 +4,11 @@ import { organizerWishlist } from "../services/api";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Papa from "papaparse";
-import { Copy, Plus, CalendarDays } from "lucide-react";
+import { Copy, Plus, CalendarDays, Search, X } from "lucide-react";
 import { copyInvite, redrawAll, organizerRecipient } from "../services/api";
 import { Input, Loading, useAction } from "../components/UI";
 import { date, fields, organize, invite } from "../services/api";
-import type { EventInfo, Detail, Invite, Person } from "../types";
+import type { EventInfo, Detail, Person } from "../types";
 export function Events() {
   const [items, set] = useState<EventInfo[]>(),
     { run, notice, error } = useAction();
@@ -145,12 +145,14 @@ function People({
   people,
   act,
   draft,
-  links,
+  query,
+  setQuery,
 }: {
   people: Person[];
   act: Act;
   draft: boolean;
-  links: Invite[];
+  query: string;
+  setQuery: (value: string) => void;
 }) {
   const [edit, set] = useState<Person>(),
     [shown, show] = useState<{
@@ -160,6 +162,16 @@ function People({
     }>(),
     [csv, paste] = useState(""),
     { notice, run, busy } = useAction();
+  const term = query.trim().toLowerCase();
+  const matches = people.filter(
+    (p) =>
+      p.name.toLowerCase().includes(term) ||
+      p.email?.toLowerCase().includes(term),
+  );
+  function search(value: string) {
+    show(undefined);
+    setQuery(value);
+  }
   return (
     <>
       {draft && (
@@ -240,87 +252,107 @@ function People({
           </details>
         </div>
       )}
-      <p>
-        Copy links anytime, even after refreshing. Copying keeps all existing
-        links and matches unchanged. Replacing a link signs that participant
-        out.
-      </p>
-      {!people.length && <p>No participants yet.</p>}
-      {[...people]
-        .sort(
-          (a, b) =>
-            Number(links.some((l) => l.id === b.id)) -
-            Number(links.some((l) => l.id === a.id)),
-        )
-        .map((p) => {
+      <section className="directory" aria-label="Participants">
+        <div className="searchbar">
+          <div className="searchbox">
+            <Search size={18} aria-hidden />
+            <input
+              type="search"
+              aria-label="Search participants by name or email"
+              placeholder="Search by name or email"
+              value={query}
+              onChange={(ev) => search(ev.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => search("")}
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <span role="status">
+            {matches.length} of {people.length}
+          </span>
+        </div>
+        {!matches.length && (
+          <p className="p-4">
+            {people.length
+              ? "No matches. Try another name or email."
+              : "No participants yet."}
+          </p>
+        )}
+        {matches.map((p) => {
           const current = shown?.id === p.id ? shown : undefined;
           const details = Object.entries(labels).filter(([key]) =>
             current?.wish?.[key]?.trim(),
           );
           return (
-            <article key={p.id} className="panel row">
-              <div>
+            <article key={p.id} className="person-row">
+              <div className="person-info">
                 <h3>{p.name}</h3>
-                {p.email}
+                {p.email && <span>{p.email}</span>}
                 <p>
                   {p.registered ? "Registered" : "Unopened"} ·{" "}
                   {p.submitted ? "Wishlist saved" : "No wishlist"} ·{" "}
                   {p.revealed ? "Revealed" : "Unrevealed"}
                 </p>
-                <div className="peek-controls">
-                  {!draft && (
-                    <button
-                      type="button"
-                      className="peek-match"
-                      disabled={busy}
-                      aria-expanded={!!current?.name}
-                      onClick={() => {
-                        if (current?.name) {
-                          show(undefined);
-                          return;
-                        }
-                        show(undefined);
-                        run(async () =>
-                          show({
-                            id: p.id,
-                            name: await organizerRecipient(p.id),
-                          }),
-                        );
-                      }}
-                    >
-                      <Gift size={17} />
-                      {current?.name ? "Hide recipient" : "Show recipient"}
-                      <ChevronDown size={15} />
-                    </button>
-                  )}
-                  {p.submitted && (
-                    <button
-                      type="button"
-                      className="peek-wish"
-                      disabled={busy}
-                      aria-expanded={!!current?.wish}
-                      onClick={() => {
-                        if (current?.wish) {
-                          show(undefined);
-                          return;
-                        }
-                        show(undefined);
-                        run(async () =>
-                          show({
-                            id: p.id,
-                            wish: (await organizerWishlist(p.id)) ?? {},
-                          }),
-                        );
-                      }}
-                    >
-                      <Heart size={17} />
-                      {current?.wish ? "Hide wishlist" : "Show wishlist"}
-                      <ChevronDown size={15} />
-                    </button>
-                  )}
-                </div>
               </div>
-              <div className="actions">
+              <div className="peek-controls">
+                {!draft && (
+                  <button
+                    type="button"
+                    className="peek-match"
+                    disabled={busy}
+                    aria-expanded={!!current?.name}
+                    onClick={() => {
+                      if (current?.name) {
+                        show(undefined);
+                        return;
+                      }
+                      show(undefined);
+                      run(async () =>
+                        show({
+                          id: p.id,
+                          name: await organizerRecipient(p.id),
+                        }),
+                      );
+                    }}
+                  >
+                    <Gift size={17} />
+                    {current?.name ? "Hide recipient" : "Recipient"}
+                    <ChevronDown size={15} />
+                  </button>
+                )}
+                {p.submitted && (
+                  <button
+                    type="button"
+                    className="peek-wish"
+                    disabled={busy}
+                    aria-expanded={!!current?.wish}
+                    onClick={() => {
+                      if (current?.wish) {
+                        show(undefined);
+                        return;
+                      }
+                      show(undefined);
+                      run(async () =>
+                        show({
+                          id: p.id,
+                          wish: (await organizerWishlist(p.id)) ?? {},
+                        }),
+                      );
+                    }}
+                  >
+                    <Heart size={17} />
+                    {current?.wish ? "Hide wishlist" : "Wishlist"}
+                    <ChevronDown size={15} />
+                  </button>
+                )}
+              </div>
+              <div className="actions person-actions">
                 {p.active && (
                   <button
                     onClick={() =>
@@ -452,6 +484,7 @@ function People({
             </article>
           );
         })}
+      </section>
       {notice}
     </>
   );
@@ -460,7 +493,7 @@ export function Dashboard() {
   const { id, tab = "Overview" } = useParams(),
     nav = useNavigate(),
     [data, set] = useState<Detail>(),
-    [links, save] = useState<Invite[]>([]);
+    [query, setQuery] = useState("");
   const { run, notice, busy, error } = useAction();
   async function load() {
     set(await organize<Detail>("get", id));
@@ -483,16 +516,12 @@ export function Dashboard() {
   const act: Act = (op, d = {}, warning) => {
     if (warning && !confirm(warning)) return;
     run(async () => {
-      const out = await organize<Invite[]>(op, id, d);
+      await organize(op, id, d);
       if (op === "delete") {
         nav("/events");
         return;
       }
-      if (["add", "issue", "revoke"].includes(op))
-        save((old) => [
-          ...old.filter((link) => !out.some((item) => item.id === link.id)),
-          ...out,
-        ]);
+      if (op === "add") setQuery("");
       await load();
     }, "Event updated");
   };
@@ -556,8 +585,8 @@ export function Dashboard() {
             {tab === "Participants" && (
               <>
                 {(generated || e.status === "Published") && (
-                  <section className="panel stack">
-                    <h3>Change everyone’s match</h3>
+                  <details className="redraw-options">
+                    <summary>Redraw &amp; replace all links</summary>
                     <p>
                       Everyone gets a different recipient and a new private
                       link. Wishlists and the reveal date stay the same. If no
@@ -571,21 +600,19 @@ export function Dashboard() {
                         );
                         if (confirmation !== "REDRAW") return;
                         run(async () => {
-                          const fresh = await redrawAll(
-                            e.id,
-                            e.updated_at,
-                            confirmation,
-                          );
-                          save(fresh);
+                          await redrawAll(e.id, e.updated_at, confirmation);
                           await load();
                         }, "Draw replaced. Send everyone their new links.");
                       }}
                     >
                       Redraw &amp; replace all links
                     </button>
-                  </section>
+                  </details>
                 )}
-                <People key={e.updated_at} {...{ people, act, draft, links }} />
+                <People
+                  key={e.updated_at}
+                  {...{ people, act, draft, query, setQuery }}
+                />
               </>
             )}
             {tab === "Restrictions" && (
