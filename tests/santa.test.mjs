@@ -10,6 +10,9 @@ set test.uid='00000000-0000-0000-0000-000000000001';`);
 await db.exec(
   readFileSync("supabase/migrations/20261216000000_santa.sql", "utf8"),
 );
+await db.exec(
+  readFileSync("supabase/migrations/20261217000000_redraw.sql", "utf8"),
+);
 const q = async (sql, ...args) => (await db.query(sql, args)).rows[0]?.v;
 const admin = (op, id = null, d = {}) =>
   q("select public.organize($1,$2,$3) v", op, id, JSON.stringify(d));
@@ -29,6 +32,49 @@ async function setup(n, prevent = false, date = "2000-01-01") {
   });
   return { id, people };
 }
+const redraw = (id, version, confirmation = "REDRAW") =>
+  q("select public.redraw_all($1,$2,$3) v", id, version, confirmation);
+test("full redraw rotates all matches and credentials while retaining preferences", async () => {
+  const { id, people } = await setup(6, true);
+  await admin("block", id, { pid: people[0].id, other: people[1].id });
+  await admin("draw", id);
+  await admin("publish", id);
+  const sessions = [];
+  for (const p of people) {
+    const s = (await visit("exchange", p.key)).session;
+    await visit("save", s, { hobbies: p.name || p.id });
+    sessions.push([p, s, (await visit("reveal", s)).receiver]);
+  }
+  const version = (await admin("get", id)).event.updated_at;
+  await assert.rejects(redraw(id, version, ""), /Confirm/);
+  const links = await redraw(id, version);
+  assert.equal(links.length, 6);
+  await assert.rejects(redraw(id, version), /changed/);
+  const after = await admin("get", id);
+  assert.equal(after.rules.length, 1);
+  assert.equal(after.event.status, "Published");
+  assert(
+    after.people.every((p) => !p.revealed && !p.registered && p.submitted),
+  );
+  for (const [p, s, old] of sessions) {
+    assert((await visit("read", s)).error);
+    assert((await visit("exchange", p.key)).error);
+    const next = (await visit("exchange", links.find((l) => l.id === p.id).key))
+      .session;
+    const result = await visit("reveal", next);
+    assert(result.receiver);
+    assert.notEqual(result.receiver, old);
+    assert.equal(result.wish.hobbies, p.name || p.id);
+  }
+});
+test("impossible redraw keeps the old draw and links intact", async () => {
+  const { id, people } = await setup(2);
+  await admin("draw", id);
+  const before = await admin("get", id);
+  await assert.rejects(redraw(id, before.event.updated_at), /No valid draw/);
+  assert.deepEqual(await admin("get", id), before);
+  assert((await visit("exchange", people[0].key)).session);
+});
 for (const n of [1, 2, 3, 8, 11, 20])
   test("matching " + n, async () => {
     const { id } = await setup(n, n !== 8);

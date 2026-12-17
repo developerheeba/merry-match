@@ -1,4 +1,5 @@
 export type EventInfo = {
+  updated_at: string;
   id: string;
   name: string;
   description: string;

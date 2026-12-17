@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Papa from "papaparse";
 import { Copy, Plus, CalendarDays } from "lucide-react";
+import { redrawAll } from "../services/api";
 import { Input, Loading, useAction } from "../components/UI";
 import { date, fields, organize, invite } from "../services/api";
 import type { EventInfo, Detail, Invite, Person } from "../types";
@@ -232,8 +233,8 @@ function People({
         </div>
       )}
       <p>
-        Copy each new link before leaving this event or issuing more links.
-        Replacing a link signs that participant out.
+        Copy each new link before leaving or refreshing this event. Replacing a
+        link signs that participant out.
       </p>
       {!people.length && <p>No participants yet.</p>}
       {[...people]
@@ -358,7 +359,11 @@ export function Dashboard() {
         nav("/events");
         return;
       }
-      if (["add", "issue", "revoke"].includes(op)) save(out);
+      if (["add", "issue", "revoke"].includes(op))
+        save((old) => [
+          ...old.filter((link) => !out.some((item) => item.id === link.id)),
+          ...out,
+        ]);
       await load();
     }, "Event updated");
   };
@@ -420,7 +425,39 @@ export function Dashboard() {
               </p>
             )}
             {tab === "Participants" && (
-              <People {...{ people, act, draft, links }} />
+              <>
+                {(generated || e.status === "Published") && (
+                  <section className="panel stack">
+                    <h3>Change everyone’s match</h3>
+                    <p>
+                      Everyone gets a different recipient and a new private
+                      link. Wishlists and the reveal date stay the same. If no
+                      full redraw is possible, nothing changes.
+                    </p>
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        const confirmation = prompt(
+                          `Replace all ${n} links and assignments? Old links and sessions will stop working. Previously revealed names will no longer count. ${generated ? "The draw will remain unpublished." : "The new draw will stay published."} Send everyone their new link. Type REDRAW to confirm.`,
+                        );
+                        if (confirmation !== "REDRAW") return;
+                        run(async () => {
+                          const fresh = await redrawAll(
+                            e.id,
+                            e.updated_at,
+                            confirmation,
+                          );
+                          save(fresh);
+                          await load();
+                        }, "Draw replaced. Copy and send each new link below.");
+                      }}
+                    >
+                      Redraw &amp; replace all links
+                    </button>
+                  </section>
+                )}
+                <People {...{ people, act, draft, links }} />
+              </>
             )}
             {tab === "Restrictions" && (
               <div className="panel stack">

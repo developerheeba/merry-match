@@ -23,6 +23,10 @@ Use Node 22.19 or newer in the 22 series, npm, a Supabase project and, for publi
 
 Open http://localhost:5173/ and register. Open confirmation and password recovery links in the same browser profile where you requested them. PKCE relies on a browser-held verifier. Keep the default confirmation URL in the email templates. If Vite selects another port, update the redirect list or free port 5173. Without environment variables the landing page renders, but account and event operations require Supabase.
 
+For manual SQL installation, also run [the redraw migration](supabase/migrations/20261217000000_redraw.sql) after the initial schema. For an existing installation with the original schema, run only the redraw migration.
+
+On Participants, choose **Redraw & replace all links** after generating or publishing a draw. Type REDRAW to invalidate every invitation and guest session, including previously revealed matches. The new draw keeps its publication status. Every participant gets a different receiver and a fresh invitation, including anyone whose link had been revoked. Copy each new link before leaving the event and send it privately. If any person cannot switch receivers under the current rules, the entire operation rolls back.
+
 ### CLI migration alternative
 
 With the Supabase CLI installed, run the following from the repository root. Replace PROJECT_REF with the project identifier. Initialize only if supabase/config.toml does not already exist.

@@ -26,6 +26,16 @@ async function call<T>(name: string, args: object): Promise<T> {
   if (error || data?.error) throw Error(error?.message || data.error);
   return data;
 }
+export const redrawAll = (
+  eid: string,
+  expected_version: string,
+  confirmation: string,
+) =>
+  call<import("../types").Invite[]>("redraw_all", {
+    eid,
+    expected_version,
+    confirmation,
+  });
 export const organize = <T>(op: string, eid?: string, d: object = {}) =>
   call<T>("organize", { op, eid: eid || null, d });
 let pending = match?.[1];
