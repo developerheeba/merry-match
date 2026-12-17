@@ -1,0 +1,152 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+const db = new PGlite();
+await db.exec(`create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key);
+insert into auth.users values('00000000-0000-0000-0000-000000000001'),('00000000-0000-0000-0000-000000000002');
+create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid')::uuid $$;
+set test.uid='00000000-0000-0000-0000-000000000001';`);
+await db.exec(
+  readFileSync("supabase/migrations/20261216000000_santa.sql", "utf8"),
+);
+const q = async (sql, ...args) => (await db.query(sql, args)).rows[0]?.v;
+const admin = (op, id = null, d = {}) =>
+  q("select public.organize($1,$2,$3) v", op, id, JSON.stringify(d));
+const visit = (op, key, d = {}) =>
+  q("select public.visit($1,$2,$3) v", op, key, JSON.stringify(d));
+async function setup(n, prevent = false, date = "2000-01-01") {
+  const id = await admin("create", null, {
+    name: "Party",
+    celebration_date: "2099-12-30",
+    currency: "INR",
+    gift_budget: 100,
+    reveal_date: date,
+    prevent,
+  });
+  const people = await admin("add", id, {
+    rows: Array.from({ length: n }, (_, i) => ({ name: "Guest " + i })),
+  });
+  return { id, people };
+}
+for (const n of [1, 2, 3, 8, 11, 20])
+  test("matching " + n, async () => {
+    const { id } = await setup(n, n !== 8);
+    if (n < 3) return assert.rejects(admin("draw", id), /at least|No valid/);
+    await admin("draw", id);
+    await admin("draw", id);
+    const { rows } = await db.query(
+      "select * from santa.assignments where event_id=$1",
+      [id],
+    );
+    assert.equal(rows.length, n);
+    for (const key of ["giver_id", "receiver_id"])
+      assert.equal(new Set(rows.map((x) => x[key])).size, n);
+    for (const a of rows) {
+      assert.notEqual(a.giver_id, a.receiver_id);
+      if (n !== 8)
+        assert(
+          !rows.some(
+            (b) => b.giver_id === a.receiver_id && b.receiver_id === a.giver_id,
+          ),
+        );
+    }
+    await assert.rejects(
+      q(
+        "insert into santa.assignments(event_id,giver_id,receiver_id) select event_id,giver_id,receiver_id from santa.assignments where event_id=$1",
+        id,
+      ),
+      /duplicate/,
+    );
+  });
+test("restrictions and isolation", async () => {
+  const {
+    id,
+    people: [a, b, c],
+  } = await setup(3);
+  const second = await setup(2);
+  await assert.rejects(
+    admin("block", id, { pid: a.id, other: second.people[0].id }),
+    /foreign key/,
+  );
+  await admin("block", id, { pid: a.id, other: b.id });
+  await admin("draw", id);
+  assert.equal(
+    await q(
+      "select receiver_id v from santa.assignments where giver_id=$1",
+      a.id,
+    ),
+    c.id,
+  );
+  await admin("reset", id);
+  await admin("block", id, { pid: a.id, other: c.id, mutual: true });
+  await assert.rejects(admin("draw", id), /No valid/);
+  await db.exec(
+    "set role authenticated; set test.uid='00000000-0000-0000-0000-000000000002'",
+  );
+  await assert.rejects(admin("get", id), /unavailable/);
+  await db.exec(
+    "reset role;set test.uid='00000000-0000-0000-0000-000000000001';set role anon",
+  );
+  await assert.rejects(admin("list"), /permission/);
+  for (const t of ["participants", "assignments", "wishlists"])
+    await assert.rejects(q("select * from santa." + t), /permission/);
+  await db.exec("reset role");
+});
+test("session scope, publication, reveal, reset and revoke", async () => {
+  const {
+    id,
+    people: [a, b],
+  } = await setup(2);
+  await db.exec("set role anon");
+  assert((await visit("exchange", "a".repeat(64))).error);
+  const s = (await visit("exchange", a.key)).session,
+    t = (await visit("exchange", b.key)).session;
+  assert((await visit("read", a.key)).error);
+  await visit("save", t, { hobbies: "music", participant_id: a.id });
+  assert(!(await visit("read", s)).wish?.hobbies);
+  await db.exec("reset role");
+  await admin("draw", id);
+  assert((await visit("reveal", s)).error);
+  await admin("publish", id);
+  for (const op of ["draw", "remove", "reset"])
+    await assert.rejects(admin(op, id, { pid: a.id }), /locked/);
+  assert(!(await visit("read", s)).receiver);
+  assert.equal((await visit("reveal", s)).preferences.hobbies, "music");
+  const stamp = () =>
+    q(
+      "select revealed_at::text v from santa.assignments where giver_id=$1",
+      a.id,
+    );
+  const first = await stamp();
+  assert(first);
+  assert.equal((await visit("read", s)).receiver, "Guest 1");
+  await visit("reveal", s);
+  assert.equal(await stamp(), first);
+  await admin("reset", id, { confirm: "RESET" });
+  assert(!(await visit("read", s)).receiver);
+  await admin("revoke", id, { pid: a.id });
+  assert((await visit("read", s)).error);
+  assert((await visit("exchange", a.key)).error);
+});
+test("future reveal", async () => {
+  const { id, people } = await setup(4, false, "2099-12-01");
+  await admin("draw", id);
+  await admin("publish", id);
+  assert(
+    (await visit("reveal", (await visit("exchange", people[0].key)).session))
+      .error,
+  );
+});
+
+test("expired sessions and rate limiting invalid exchanges", async () => {
+  const { people } = await setup(2);
+  const { session } = await visit("exchange", people[0].key);
+  await db.exec("update santa.sessions set expires=now()-interval '1 hour'");
+  assert((await visit("read", session)).error);
+  await db.exec(`set request.headers='{"x-forwarded-for":"192.0.2.10"}'`);
+  for (let i = 0; i < 60; i++) {
+    assert.match((await visit("exchange", "0".repeat(64))).error, /Invalid/);
+  }
+  assert.match((await visit("exchange", people[0].key)).error, /Too many/);
+});

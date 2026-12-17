@@ -1,0 +1,575 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import Papa from "papaparse";
+import { Copy, Plus, CalendarDays } from "lucide-react";
+import { Input, Loading, useAction } from "../components/UI";
+import { date, fields, organize, invite } from "../services/api";
+import type { EventInfo, Detail, Invite, Person } from "../types";
+export function Events() {
+  const [items, set] = useState<EventInfo[]>(),
+    { run, notice, error } = useAction();
+  useEffect(() => {
+    run(async () => set(await organize<EventInfo[]>("list")));
+  }, []);
+  return (
+    <div className="stack">
+      <div className="row">
+        <h1>My events</h1>
+        <Link className="btn" to="/new">
+          <Plus /> Create event
+        </Link>
+      </div>
+      {!items && !error && <Loading />}
+      {items?.length === 0 && (
+        <p className="panel">
+          No exchanges yet. Create your first Secret Santa to invite friends.
+        </p>
+      )}
+      <div className="grid md:grid-cols-2 gap-5">
+        {items?.map((e) => (
+          <Link className="panel stack" key={e.id} to={"/events/" + e.id}>
+            <small>{e.archived ? "Archived" : e.status}</small>
+            <h2>{e.name}</h2>
+            <span className="flex gap-2">
+              <CalendarDays />
+              {date(e.celebration_date)} · {e.currency} {e.gift_budget}
+            </span>
+          </Link>
+        ))}
+      </div>
+      {notice}
+    </div>
+  );
+}
+export function Editor({
+  event,
+  onSave,
+}: {
+  event?: EventInfo;
+  onSave?: () => Promise<void>;
+}) {
+  const nav = useNavigate(),
+    { run, busy, notice } = useAction();
+  return (
+    <form
+      className="panel stack"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const d = fields(ev.currentTarget);
+        run(async () => {
+          const id = await organize<string>(
+            event ? "edit" : "create",
+            event?.id,
+            { ...d, prevent: !!d.prevent },
+          );
+          if (onSave) await onSave();
+          else nav("/events/" + id);
+        }, "Settings saved");
+      }}
+    >
+      <h2>{event ? "Event settings" : "Create event"}</h2>
+      <Input
+        name="name"
+        label="Event name"
+        maxLength={100}
+        defaultValue={event?.name}
+      />
+      <label>
+        Description
+        <textarea
+          name="description"
+          maxLength={2000}
+          defaultValue={event?.description}
+        />
+      </label>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Input
+          name="gift_budget"
+          label="Gift budget"
+          type="number"
+          min="0"
+          step=".01"
+          defaultValue={event?.gift_budget ?? 500}
+        />
+        <Input
+          name="currency"
+          label="Currency code"
+          pattern="[A-Z]{3}"
+          defaultValue={event?.currency ?? "INR"}
+        />
+        <Input
+          name="celebration_date"
+          type="date"
+          label="Celebration date"
+          defaultValue={event?.celebration_date}
+        />
+        <Input
+          name="reveal_date"
+          type="date"
+          label="Assignment reveal date"
+          defaultValue={event?.reveal_date}
+        />
+        <Input
+          name="wishlist_deadline"
+          type="date"
+          label="Wishlist deadline (optional)"
+          optional
+          defaultValue={event?.wishlist_deadline}
+        />
+      </div>
+      <p>
+        Dates follow UTC. Reveal and wishlist dates must be on or before the
+        celebration.
+      </p>
+      <label>
+        <input
+          type="checkbox"
+          name="prevent"
+          defaultChecked={event?.prevent_reciprocal_assignments}
+        />{" "}
+        Prevent reciprocal assignments
+      </label>
+      <button disabled={busy}>
+        {event ? "Save settings" : "Create event"}
+      </button>
+      {notice}
+    </form>
+  );
+}
+type Act = (op: string, data?: object, warning?: string) => void;
+function People({
+  people,
+  act,
+  draft,
+  links,
+}: {
+  people: Person[];
+  act: Act;
+  draft: boolean;
+  links: Invite[];
+}) {
+  const [edit, set] = useState<Person>(),
+    [csv, paste] = useState(""),
+    { notice, run } = useAction();
+  return (
+    <>
+      {draft && (
+        <div className="panel stack">
+          <form
+            key={edit?.id || "new"}
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const row = fields(e.currentTarget);
+              if (edit) {
+                act("person", { ...row, pid: edit.id });
+                set(undefined);
+              } else {
+                act("add", { rows: [row] });
+                e.currentTarget.reset();
+              }
+            }}
+          >
+            <Input
+              name="name"
+              label="Participant name"
+              defaultValue={edit?.name}
+            />
+            <Input
+              optional
+              name="email"
+              label="Email (optional)"
+              type="email"
+              defaultValue={edit?.email}
+            />
+            <button>{edit ? "Update" : "Add participant"}</button>
+            {edit && (
+              <button type="button" onClick={() => set(undefined)}>
+                Cancel
+              </button>
+            )}
+          </form>
+          <details>
+            <summary>Bulk add or import CSV</summary>
+            <label>
+              One name per line or CSV (name,email)
+              <textarea value={csv} onChange={(e) => paste(e.target.value)} />
+            </label>
+            <input
+              aria-label="Upload CSV"
+              type="file"
+              accept=".csv"
+              onChange={async (e) =>
+                paste((await e.target.files?.[0]?.text()) || "")
+              }
+            />
+            <button
+              onClick={() =>
+                run(async () => {
+                  const parsed = Papa.parse<string[]>(csv, {
+                    delimiter: ",",
+                    skipEmptyLines: "greedy",
+                  });
+                  if (
+                    parsed.errors.length ||
+                    parsed.data.some((r) => r.length > 2)
+                  )
+                    throw Error(
+                      "Use two columns at most. Quote names containing commas.",
+                    );
+                  const rows = parsed.data.map(([name, email]) => ({
+                    name,
+                    email,
+                  }));
+                  if (rows[0]?.name.toLowerCase() === "name") rows.shift();
+                  act("add", { rows });
+                })
+              }
+            >
+              Import participants
+            </button>
+          </details>
+        </div>
+      )}
+      <p>
+        Copy each new link before leaving this event or issuing more links.
+        Replacing a link signs that participant out.
+      </p>
+      {!people.length && <p>No participants yet.</p>}
+      {[...people]
+        .sort(
+          (a, b) =>
+            Number(links.some((l) => l.id === b.id)) -
+            Number(links.some((l) => l.id === a.id)),
+        )
+        .map((p) => {
+          const key = links.find((l) => l.id === p.id)?.key;
+          return (
+            <article key={p.id} className="panel row">
+              <div>
+                <h3>{p.name}</h3>
+                {p.email}
+                <p>
+                  {p.registered ? "Registered" : "Unopened"} ·{" "}
+                  {p.submitted ? "Wishlist saved" : "No wishlist"} ·{" "}
+                  {p.revealed ? "Revealed" : "Unrevealed"}
+                </p>
+              </div>
+              <div className="actions">
+                {key && (
+                  <button
+                    onClick={() =>
+                      run(
+                        () => navigator.clipboard.writeText(invite(key)),
+                        "Private link copied",
+                      )
+                    }
+                  >
+                    <Copy size={15} />
+                    Copy link
+                  </button>
+                )}
+                <button
+                  onClick={() =>
+                    act(
+                      "issue",
+                      { pid: p.id },
+                      p.active
+                        ? "Replace this private link and end active sessions?"
+                        : "",
+                    )
+                  }
+                >
+                  {p.active ? "Replace link" : "Issue link"}
+                </button>
+                {p.active && (
+                  <button
+                    onClick={() =>
+                      act(
+                        "revoke",
+                        { pid: p.id },
+                        "Disable this link and all its sessions?",
+                      )
+                    }
+                  >
+                    Revoke
+                  </button>
+                )}
+                {draft && (
+                  <>
+                    <button
+                      onClick={() => {
+                        set(p);
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() =>
+                        act(
+                          "remove",
+                          { pid: p.id },
+                          "Remove this person and their wishlist?",
+                        )
+                      }
+                    >
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      {notice}
+    </>
+  );
+}
+export function Dashboard() {
+  const { id, tab = "Overview" } = useParams(),
+    nav = useNavigate(),
+    [data, set] = useState<Detail>(),
+    [links, save] = useState<Invite[]>([]);
+  const { run, notice, busy, error } = useAction();
+  async function load() {
+    set(await organize<Detail>("get", id));
+  }
+  useEffect(() => {
+    run(load);
+  }, [id]);
+  if (!data)
+    return (
+      <>
+        {!error && <Loading />}
+        {notice}
+      </>
+    );
+  const { people, event: e, rules } = data,
+    n = people.length,
+    r = people.filter((p) => p.revealed).length,
+    draft = e.status === "Draft",
+    generated = e.status === "Assignments Generated";
+  const act: Act = (op, d = {}, warning) => {
+    if (warning && !confirm(warning)) return;
+    run(async () => {
+      const out = await organize<Invite[]>(op, id, d);
+      if (op === "delete") {
+        nav("/events");
+        return;
+      }
+      if (["add", "issue", "revoke"].includes(op)) save(out);
+      await load();
+    }, "Event updated");
+  };
+  const person = (pid: string) => people.find((p) => p.id === pid)?.name;
+  return (
+    <div className="stack">
+      <small>
+        {e.archived ? "Archived · " : ""}
+        {e.status}
+      </small>
+      <h1>{e.name}</h1>
+      <p>
+        {date(e.celebration_date)} · {e.currency} {e.gift_budget} per gift
+      </p>
+      <nav className="tabs">
+        {["Overview", "Participants", "Restrictions", "Draw", "Settings"].map(
+          (t) => (
+            <Link
+              key={t}
+              className={tab === t ? "active" : ""}
+              to={"/events/" + id + "/" + t}
+            >
+              {t}
+            </Link>
+          ),
+        )}
+      </nav>
+      {notice}
+      <fieldset disabled={busy} className="stack">
+        {e.archived ? (
+          <button onClick={() => act("archive")}>Restore event</button>
+        ) : (
+          <>
+            {tab === "Overview" && (
+              <>
+                <div className="stats">
+                  {Object.entries({
+                    Participants: n,
+                    Wishlists: people.filter((p) => p.submitted).length,
+                    Generated: draft ? 0 : n,
+                    Revealed: r,
+                    "Pending reveals": draft ? 0 : n - r,
+                  }).map(([k, v]) => (
+                    <div className="panel" key={k}>
+                      <h2>{v}</h2>
+                      {k}
+                    </div>
+                  ))}
+                </div>
+                <p>{e.description}</p>
+                <Link className="btn" to={"/events/" + id + "/Participants"}>
+                  Manage participants
+                </Link>
+              </>
+            )}
+            {!draft && tab !== "Overview" && (
+              <p>
+                Reset the draw to change the guest list, rules or event details.
+              </p>
+            )}
+            {tab === "Participants" && (
+              <People {...{ people, act, draft, links }} />
+            )}
+            {tab === "Restrictions" && (
+              <div className="panel stack">
+                <h2>Pairing restrictions</h2>
+                <p>
+                  Reciprocal gifts{" "}
+                  {e.prevent_reciprocal_assignments ? "blocked" : "allowed"} ·
+                  Change in Settings
+                </p>
+                {draft && n >= 2 && (
+                  <form
+                    className="row"
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      const d = fields(ev.currentTarget);
+                      act("block", { ...d, mutual: !!d.mutual });
+                    }}
+                  >
+                    {["pid", "other"].map((key, i) => (
+                      <label key={key}>
+                        {i ? "Cannot give to" : "Giver"}
+                        <select required name={key}>
+                          <option value="">Choose…</option>
+                          {people.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} {p.email}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                    <label>
+                      <input type="checkbox" name="mutual" /> Both ways
+                    </label>
+                    <button>Block pairing</button>
+                  </form>
+                )}
+                {!rules.length && (
+                  <p>
+                    No exclusions. Add at least two participants to configure
+                    pairings.
+                  </p>
+                )}
+                {rules.map((x) => (
+                  <div className="row" key={x.id}>
+                    {person(x.giver_id)} cannot give to{" "}
+                    {person(x.excluded_receiver_id)}
+                    {draft && (
+                      <button onClick={() => act("allow", { id: x.id })}>
+                        Allow
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {tab === "Draw" && (
+              <div className="panel stack">
+                <h2>{e.status}</h2>
+                <p>
+                  {n} participants · {rules.length} exclusions · Reveals open{" "}
+                  {date(e.reveal_date)} after publication.
+                </p>
+                {(draft || generated) && (
+                  <button
+                    onClick={() =>
+                      act("draw", {}, generated ? "Replace this draw?" : "")
+                    }
+                  >
+                    {generated ? "Regenerate" : "Generate assignments"}
+                  </button>
+                )}
+                {generated && (
+                  <button
+                    onClick={() =>
+                      act("publish", {}, "Publish and lock this draw?")
+                    }
+                  >
+                    Publish draw
+                  </button>
+                )}
+                {e.status === "Published" && (
+                  <button
+                    onClick={() =>
+                      act(
+                        "complete",
+                        {},
+                        "Complete this event and close wishlist editing?",
+                      )
+                    }
+                  >
+                    Mark completed
+                  </button>
+                )}
+                {!draft && (
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      if (
+                        generated ||
+                        prompt(
+                          "This invalidates all assignments, including previously revealed matches. Tell participants to disregard them. Type RESET to continue.",
+                        ) === "RESET"
+                      )
+                        act(
+                          "reset",
+                          { confirm: "RESET" },
+                          generated ? "Discard draw?" : "",
+                        );
+                    }}
+                  >
+                    Reset draw
+                  </button>
+                )}
+              </div>
+            )}
+            {tab === "Settings" && (
+              <>
+                {draft && <Editor event={e} onSave={load} />}
+                <button
+                  onClick={() =>
+                    act(
+                      "archive",
+                      {},
+                      "Archive this event and suspend guest access?",
+                    )
+                  }
+                >
+                  Archive event
+                </button>
+              </>
+            )}
+          </>
+        )}
+        {tab === "Settings" && (
+          <button
+            className="danger"
+            onClick={() =>
+              act(
+                "delete",
+                {},
+                "Permanently delete this event, all wishlists and assignments?",
+              )
+            }
+          >
+            Delete event
+          </button>
+        )}
+      </fieldset>
+    </div>
+  );
+}
