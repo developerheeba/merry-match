@@ -16,6 +16,12 @@ await db.exec(
 await db.exec(
   readFileSync("supabase/migrations/20261217010000_copy_invites.sql", "utf8"),
 );
+await db.exec(
+  readFileSync(
+    "supabase/migrations/20261217020000_organizer_recipient.sql",
+    "utf8",
+  ),
+);
 const q = async (sql, ...args) => (await db.query(sql, args)).rows[0]?.v;
 const admin = (op, id = null, d = {}) =>
   q("select public.organize($1,$2,$3) v", op, id, JSON.stringify(d));
@@ -110,6 +116,36 @@ test("stable organizer copy preserves original links, reveals and sessions", asy
   await admin("revoke", id, { pid: a.id });
   assert(!(await exchange(fresh)));
   await assert.rejects(copy(), /unavailable/);
+});
+test("only the owner can inspect a recipient without recording a guest reveal", async () => {
+  const {
+    id,
+    people: [a],
+  } = await setup(4, false, "2099-12-01");
+  const inspect = () => q("select public.organizer_recipient($1) v", a.id);
+  assert.equal(await inspect(), null);
+  await admin("draw", id);
+  const expected = await q(
+    "select p.name v from santa.assignments a join santa.participants p on p.id=a.receiver_id where a.giver_id=$1",
+    a.id,
+  );
+  assert(expected);
+  assert.equal(await inspect(), expected);
+  await admin("publish", id);
+  await db.exec("set role authenticated");
+  assert.equal(await inspect(), expected);
+  await db.exec("set test.uid='00000000-0000-0000-0000-000000000002'");
+  assert.equal(await inspect(), null);
+  await db.exec(
+    "reset role;set test.uid='00000000-0000-0000-0000-000000000001';set role anon",
+  );
+  await assert.rejects(inspect(), /permission/);
+  await db.exec("reset role");
+  assert((await admin("get", id)).people.every((p) => !p.revealed));
+  const session = (await visit("exchange", a.key)).session;
+  assert(!(await visit("read", session)).receiver);
+  await admin("reset", id, { confirm: "RESET" });
+  assert.equal(await inspect(), null);
 });
 for (const n of [1, 2, 3, 8, 11, 20])
   test("matching " + n, async () => {

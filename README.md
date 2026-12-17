@@ -29,6 +29,8 @@ On Participants, choose **Redraw & replace all links** after generating or publi
 
 For manual installations, apply [the reusable invitation migration](supabase/migrations/20261217010000_copy_invites.sql) last. A private server secret derives a stable alternative invitation for each active participant. The original stays valid. Only the event owner may request a copy, one participant at a time. Both hashes rotate together.
 
+Finally, apply [organizer recipient lookup](supabase/migrations/20261217020000_organizer_recipient.sql). After a draw, the event owner can select **Show recipient** on one participant card at a time, even before publication. This leaves guest access and reveal counts unchanged.
+
 ### CLI migration alternative
 
 With the Supabase CLI installed, run the following from the repository root. Replace PROJECT_REF with the project identifier. Initialize only if supabase/config.toml does not already exist.

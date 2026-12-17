@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Papa from "papaparse";
 import { Copy, Plus, CalendarDays } from "lucide-react";
-import { copyInvite, redrawAll } from "../services/api";
+import { copyInvite, redrawAll, organizerRecipient } from "../services/api";
 import { Input, Loading, useAction } from "../components/UI";
 import { date, fields, organize, invite } from "../services/api";
 import type { EventInfo, Detail, Invite, Person } from "../types";
@@ -150,8 +150,9 @@ function People({
   links: Invite[];
 }) {
   const [edit, set] = useState<Person>(),
+    [shown, show] = useState<{ id: string; name: string }>(),
     [csv, paste] = useState(""),
-    { notice, run } = useAction();
+    { notice, run, busy } = useAction();
   return (
     <>
       {draft && (
@@ -255,6 +256,34 @@ function People({
                   {p.submitted ? "Wishlist saved" : "No wishlist"} ·{" "}
                   {p.revealed ? "Revealed" : "Unrevealed"}
                 </p>
+                {!draft && (
+                  <div className="actions mt-2">
+                    {shown?.id === p.id && (
+                      <strong aria-live="polite">Gives to {shown.name}</strong>
+                    )}
+                    <button
+                      type="button"
+                      className="plain underline"
+                      aria-expanded={shown?.id === p.id}
+                      disabled={busy}
+                      onClick={() => {
+                        if (shown?.id === p.id) {
+                          show(undefined);
+                          return;
+                        }
+                        show(undefined);
+                        run(async () =>
+                          show({
+                            id: p.id,
+                            name: await organizerRecipient(p.id),
+                          }),
+                        );
+                      }}
+                    >
+                      {shown?.id === p.id ? "Hide recipient" : "Show recipient"}
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="actions">
                 {p.active && (
@@ -464,7 +493,7 @@ export function Dashboard() {
                     </button>
                   </section>
                 )}
-                <People {...{ people, act, draft, links }} />
+                <People key={e.updated_at} {...{ people, act, draft, links }} />
               </>
             )}
             {tab === "Restrictions" && (

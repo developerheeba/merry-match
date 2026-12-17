@@ -66,3 +66,8 @@ export const date = (s: string) =>
   });
 
 export const copyInvite = (pid: string) => call<string>("copy_invite", { pid });
+export async function organizerRecipient(pid: string) {
+  const name = await call<string | null>("organizer_recipient", { pid });
+  if (!name) throw Error("No current assignment. Refresh the event.");
+  return name;
+}
